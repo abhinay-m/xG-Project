@@ -46,8 +46,8 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 ## Step 5 - Presentation
 
-- [ ] Build analytical tables before UI work.
-- [ ] Add Plotly charts and shot maps.
-- [ ] Build the Streamlit dashboard.
+- [x] Build analytical tables before UI work.
+- [x] Add Plotly charts and shot maps.
+- [x] Build the Streamlit dashboard.
 - [x] Add calibration analysis and uncertainty displays.
 - [ ] Run end-to-end validation and document limitations.
