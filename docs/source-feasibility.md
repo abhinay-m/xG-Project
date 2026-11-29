@@ -15,8 +15,9 @@ Status: initial feasibility complete; historical data download is still pending.
   `x = 100`; expanded minutes include stoppage time.
 - Data is a snapshot and must be downloaded only after validating the specific
   competition-season files needed for this project.
-- Data attribution and licensing must be retained in provenance metadata; the
-  repository must not commit the downloaded raw data.
+- Data attribution and licensing must be retained in provenance metadata. The
+  project now redistributes the selected OpenPlay release files under CC-BY 4.0
+  with attribution in `DATA_LICENSE.md`.
 
 Understat/xG Tables and StatsBomb Open Data remain secondary-source candidates.
 They will be evaluated separately and their xG values will not be combined with

@@ -15,7 +15,7 @@ Reproducible, local-first football analytics project based on the project PRD.
 src/                 Python package and pipeline code
 tests/               Unit and integration tests
 notebooks/           Exploratory analysis notebooks
-data/raw/            Immutable downloaded source data (ignored by Git)
+data/raw/openplay/   Immutable OpenPlay source release (CC-BY 4.0)
 data/staging/        Normalised source tables (ignored by Git)
 data/processed/      Canonical analytical tables (ignored by Git)
 data/derived/        Aggregates and dashboard inputs (ignored by Git)
@@ -46,7 +46,9 @@ cache. It does not download the full historical project dataset.
 
 ## Data policy
 
-Raw data, generated analytical files, credentials and machine-specific settings are
-excluded from Git. Each imported dataset must have a provenance record covering its
-source, URL/repository, version, download date, coverage, record count, licence and
+The selected OpenPlay raw release is included under its CC-BY 4.0 terms. Attribution
+and provenance are recorded in [DATA_LICENSE.md](DATA_LICENSE.md). Generated
+analytical files, credentials and machine-specific settings remain excluded from
+Git. Each imported dataset must have a provenance record covering its source,
+URL/repository, version, download date, coverage, record count, licence and
 extraction status.
