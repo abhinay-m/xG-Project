@@ -39,7 +39,7 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 - [x] Finishing performance.
 - [x] Exposure-adjusted game-state analysis.
-- [ ] Shot-location zones and geometry validation.
+- [x] Shot-location zones and geometry validation.
 - [ ] Player shooting and chance-creation analysis.
 - [ ] Managerial-spell comparison.
 - [ ] Premier League benchmarking.
