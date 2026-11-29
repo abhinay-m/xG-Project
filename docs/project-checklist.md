@@ -13,11 +13,11 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 ## Step 1 - Match and team scope
 
-- [ ] Load OpenPlay match metadata for Manchester United.
-- [ ] Identify Manchester United's stable team identifier.
-- [ ] Verify all Manchester United Premier League matches for 2017/18-2025/26.
-- [ ] Record missing matches and competition coverage gaps.
-- [ ] Add match-level tests and commit the feature.
+- [x] Load OpenPlay match metadata for Manchester United.
+- [x] Identify Manchester United's stable team identifier.
+- [x] Verify all Manchester United Premier League matches for 2017/18-2025/26.
+- [x] Record missing matches and competition coverage gaps.
+- [x] Add match-level tests and commit the feature.
 
 ## Step 2 - Canonical data layer
 
