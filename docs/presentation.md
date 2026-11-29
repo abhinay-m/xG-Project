@@ -10,3 +10,5 @@ Launch locally with:
 ```powershell
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
+
+If generated files are absent, run `scripts\build_outputs.py` first.

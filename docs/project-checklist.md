@@ -50,4 +50,4 @@ Work through these items in order. Keep only one unchecked item active at a time
 - [x] Add Plotly charts and shot maps.
 - [x] Build the Streamlit dashboard.
 - [x] Add calibration analysis and uncertainty displays.
-- [ ] Run end-to-end validation and document limitations.
+- [x] Run end-to-end validation and document limitations.

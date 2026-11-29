@@ -44,6 +44,12 @@ coverage and shot schemas before mapping data into the canonical project schema:
 This command downloads only the selected provider tables into OpenPlay's local
 cache. It does not download the full historical project dataset.
 
+Rebuild all processed and analytical outputs from the tracked raw release:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\build_outputs.py
+```
+
 ## Data policy
 
 The selected OpenPlay raw release is included under its CC-BY 4.0 terms. Attribution
