@@ -23,9 +23,9 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 - [x] Build the canonical `dim_match` table.
 - [x] Build the canonical `dim_player` and `dim_manager` tables.
-- [ ] Build the canonical `fact_shots` table for Manchester United.
-- [ ] Preserve provider IDs, source model and provenance metadata.
-- [ ] Add Parquet output and reproducibility checks.
+- [x] Build the canonical `fact_shots` table for Manchester United.
+- [x] Preserve provider IDs, source model and provenance metadata.
+- [x] Add Parquet output and reproducibility checks.
 
 ## Step 3 - Score and game state
 
