@@ -81,7 +81,10 @@ def season_summary(shots: pd.DataFrame) -> pd.DataFrame:
 
     selected = shots.copy()
     selected["non_penalty_xg"] = selected["xg"].where(~selected["is_penalty"].fillna(False), 0)
-    summary = selected.groupby("season", as_index=False, observed=False).agg(
+    # The provider Parquet schema retains a broad categorical season dictionary.
+    # Only observed seasons belong in the selected dashboard population; unused
+    # categories can otherwise appear as empty labels on Plotly axes.
+    summary = selected.groupby("season", as_index=False, observed=True).agg(
         matches=("canonical_match_id", "nunique"),
         shots=("canonical_shot_id", "size"),
         goals=("is_goal", "sum"),
