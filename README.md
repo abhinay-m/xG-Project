@@ -33,8 +33,16 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-The OpenPlay package is intentionally not installed until its current package/API,
-coverage, schema, licensing and reproducibility are checked in Phase 0.
+OpenPlay is pinned to the verified source commit in `requirements.txt`. The first
+ingestion feature is available through `src.openplay_ingest`; it validates provider
+coverage and shot schemas before mapping data into the canonical project schema:
+
+```powershell
+.\.venv\Scripts\python.exe -m src.openplay_ingest --comp eng --season 2425 --rows 5
+```
+
+This command downloads only the selected provider tables into OpenPlay's local
+cache. It does not download the full historical project dataset.
 
 ## Data policy
 
