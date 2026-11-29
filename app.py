@@ -9,6 +9,7 @@ from src.presentation import calibration_curve, finishing_trend, game_state_rate
 
 
 ROOT = Path(__file__).parent
+PROCESSED = ROOT / "data" / "processed"
 DERIVED = ROOT / "data" / "derived"
 
 
