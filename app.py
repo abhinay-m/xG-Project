@@ -15,7 +15,7 @@ DERIVED = ROOT / "data" / "derived"
 @st.cache_data
 def load_data() -> dict[str, pd.DataFrame]:
     files = {
-        "shots": DERIVED / "fact_shots_with_score_state.parquet",
+        "shots": PROCESSED / "fact_shots_with_score_state.parquet",
         "location": DERIVED / "shot_location.parquet",
         "finishing": DERIVED / "finishing_by_season.parquet",
         "game_state": DERIVED / "game_state_by_season.parquet",
