@@ -37,7 +37,7 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 ## Step 4 - Analytical modules
 
-- [ ] Finishing performance.
+- [x] Finishing performance.
 - [ ] Exposure-adjusted game-state analysis.
 - [ ] Shot-location zones and geometry validation.
 - [ ] Player shooting and chance-creation analysis.
