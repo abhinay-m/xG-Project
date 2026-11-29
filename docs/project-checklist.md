@@ -22,7 +22,7 @@ Work through these items in order. Keep only one unchecked item active at a time
 ## Step 2 - Canonical data layer
 
 - [x] Build the canonical `dim_match` table.
-- [ ] Build the canonical `dim_player` and `dim_manager` tables.
+- [x] Build the canonical `dim_player` and `dim_manager` tables.
 - [ ] Build the canonical `fact_shots` table for Manchester United.
 - [ ] Preserve provider IDs, source model and provenance metadata.
 - [ ] Add Parquet output and reproducibility checks.
