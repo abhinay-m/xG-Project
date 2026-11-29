@@ -1,0 +1,39 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Raw and generated data (do not commit)
+data/raw/
+data/staging/
+data/processed/
+data/derived/
+data/cache/
+*.parquet
+*.duckdb
+*.sqlite
+*.db
+
+# Notebooks and local outputs
+.ipynb_checkpoints/
+reports/generated/
+outputs/
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/settings.json
+
+# Logs and temporary files
+*.log
+tmp/

@@ -1,0 +1,26 @@
+# Core data and storage
+pandas
+numpy
+pyarrow
+duckdb
+
+# Statistical analysis
+scipy
+statsmodels
+
+# Visualisation and dashboard
+plotly
+streamlit
+
+# Development and notebooks
+jupyterlab
+ipykernel
+pytest
+
+# Utilities
+requests
+python-dotenv
+pydantic
+
+# Phase 0 source-feasibility check completed. Pinned to the verified source commit.
+openplay @ git+https://github.com/nlbair/openplay-py.git@1cd14ec8d9bdcdec5152ab361d2b520ba6c68008
