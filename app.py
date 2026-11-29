@@ -1,81 +1,512 @@
-"""Streamlit dashboard for the Manchester United xG project."""
+"""Interactive Manchester United attacking-performance and xG dashboard."""
+
+from __future__ import annotations
 
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
-from src.presentation import calibration_curve, finishing_trend, game_state_rates, shot_map
+from src.calibration import calibration_table, finishing_uncertainty
+from src.presentation import (
+    BLUE,
+    GOLD,
+    GRID,
+    MUTED,
+    NAVY,
+    RED,
+    STATE_COLORS,
+    calibration_curve,
+    finishing_residual,
+    finishing_trend,
+    game_state_rates,
+    league_benchmark,
+    manager_scatter,
+    player_contribution,
+    shot_map,
+    state_exposure,
+    time_profile,
+    zone_profile,
+)
 
 
 ROOT = Path(__file__).parent
 PROCESSED = ROOT / "data" / "processed"
 DERIVED = ROOT / "data" / "derived"
+TIME_SEGMENTS = ["0-15", "16-30", "31-45", "46-60", "61-75", "76-90", "90+"]
 
 
 @st.cache_data
 def load_data() -> dict[str, pd.DataFrame]:
+    """Load versioned dashboard inputs once per file state."""
+
     files = {
         "shots": PROCESSED / "fact_shots_with_score_state.parquet",
         "location": DERIVED / "shot_location.parquet",
-        "finishing": DERIVED / "finishing_by_season.parquet",
         "game_state": DERIVED / "game_state_by_season.parquet",
-        "calibration": DERIVED / "xg_calibration.parquet",
-        "players": DERIVED / "player_shooting.parquet",
+        "benchmark": DERIVED / "premier_league_team_benchmark.parquet",
     }
     missing = [str(path) for path in files.values() if not path.exists()]
     if missing:
         raise FileNotFoundError("Missing generated data files: " + ", ".join(missing))
-    return {name: pd.read_parquet(path) for name, path in files.items()}
+
+    data = {name: pd.read_parquet(path) for name, path in files.items()}
+    location_columns = ["canonical_shot_id", "location_zone", "location_area", "location_lane"]
+    data["shots"] = data["shots"].merge(
+        data["location"][location_columns], on="canonical_shot_id", how="left", validate="one_to_one"
+    )
+    data["shots"]["time_segment"] = pd.cut(
+        data["shots"]["minute"].fillna(0),
+        bins=[-1, 15, 30, 45, 60, 75, 90, float("inf")],
+        labels=TIME_SEGMENTS,
+        ordered=True,
+    )
+    return data
 
 
-st.set_page_config(page_title="Manchester United xG Analytics", layout="wide")
-st.title("Manchester United xG Analytics")
-st.caption("OpenPlay data • 2017/18–2025/26 • CC-BY attribution in DATA_LICENSE.md")
+def season_label(value: object) -> str:
+    """Normalise OpenPlay integer season identifiers used by the league table."""
+
+    text = str(value)
+    if "/" in text:
+        return text
+    if text.isdigit() and len(text) == 4:
+        return f"20{text[:2]}/{text[2:]}"
+    return text
+
+
+def season_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    """Calculate selected-population season metrics directly from shot records."""
+
+    selected = shots.copy()
+    selected["non_penalty_xg"] = selected["xg"].where(~selected["is_penalty"].fillna(False), 0)
+    summary = selected.groupby("season", as_index=False, observed=False).agg(
+        matches=("canonical_match_id", "nunique"),
+        shots=("canonical_shot_id", "size"),
+        goals=("is_goal", "sum"),
+        xg=("xg", "sum"),
+        non_penalty_xg=("non_penalty_xg", "sum"),
+    )
+    summary["goals"] = summary["goals"].astype(int)
+    summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["xg_per_shot"] = summary["xg"] / summary["shots"]
+    summary["conversion"] = summary["goals"] / summary["shots"]
+    return summary.sort_values("season")
+
+
+def player_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    selected = shots.dropna(subset=["player"]).copy()
+    summary = selected.groupby("player", as_index=False).agg(
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    summary["goals"] = summary["goals"].astype(int)
+    summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["xg_per_shot"] = summary["xg"] / summary["shots"]
+    summary["conversion"] = summary["goals"] / summary["shots"]
+    return summary.sort_values(["xg", "goals"], ascending=False)
+
+
+def creator_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    selected = shots.dropna(subset=["assisting_player"]).copy()
+    summary = selected.groupby("assisting_player", as_index=False).agg(
+        assisted_shots=("canonical_shot_id", "size"), assisted_goals=("is_goal", "sum"), xg_created=("xg", "sum")
+    )
+    summary["assisted_goals"] = summary["assisted_goals"].astype(int)
+    summary["xg_per_assisted_shot"] = summary["xg_created"] / summary["assisted_shots"]
+    return summary.sort_values("xg_created", ascending=False)
+
+
+def manager_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    selected = shots.dropna(subset=["manager"]).copy()
+    summary = selected.groupby(["season", "manager"], as_index=False).agg(
+        matches=("canonical_match_id", "nunique"),
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    summary["goals"] = summary["goals"].astype(int)
+    summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["xg_per_match"] = summary["xg"] / summary["matches"]
+    summary["goals_per_match"] = summary["goals"] / summary["matches"]
+    return summary.sort_values(["season", "manager"])
+
+
+def state_summary(shots: pd.DataFrame, state_inputs: pd.DataFrame, seasons: list[str], states: list[str]) -> pd.DataFrame:
+    """Combine filtered output with valid full-team exposure for selected seasons."""
+
+    output = shots.groupby("game_state", as_index=False, observed=False).agg(
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    exposure = state_inputs[
+        state_inputs["season"].isin(seasons) & state_inputs["game_state"].isin(states)
+    ].groupby("game_state", as_index=False, observed=False).agg(
+        exposure_minutes=("exposure_minutes", "sum"), exposure_seconds=("exposure_seconds", "sum")
+    )
+    result = pd.DataFrame({"game_state": states}).merge(exposure, on="game_state", how="left").merge(
+        output, on="game_state", how="left"
+    )
+    for column in ("exposure_minutes", "exposure_seconds", "shots", "goals", "xg"):
+        result[column] = result[column].fillna(0)
+    result["goals"] = result["goals"].astype(int)
+    denominator = result["exposure_seconds"].where(result["exposure_seconds"].ne(0)) / 5400
+    result["shots_per_90"] = result["shots"] / denominator
+    result["xg_per_90"] = result["xg"] / denominator
+    result["goals_per_90"] = result["goals"] / denominator
+    return result
+
+
+def league_summary(benchmark: pd.DataFrame, seasons: list[str]) -> pd.DataFrame:
+    selected = benchmark.copy()
+    selected["season_label"] = selected["season"].map(season_label)
+    selected = selected[selected["season_label"].isin(seasons)]
+    summary = selected.groupby(["team_id", "team", "is_manchester_united"], as_index=False).agg(
+        shots=("shots", "sum"), goals=("goals", "sum"), xg=("xg", "sum"), matches=("matches", "sum")
+    )
+    summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["xg_per_match"] = summary["xg"] / summary["matches"]
+    summary["goals_per_match"] = summary["goals"] / summary["matches"]
+    summary["xg_rank"] = summary["xg_per_match"].rank(method="min", ascending=False).astype(int)
+    return summary
+
+
+st.set_page_config(page_title="Manchester United xG Analytics", page_icon="MU", layout="wide", initial_sidebar_state="expanded")
+st.markdown(
+    """
+    <style>
+        .block-container {max-width: 1500px; padding-top: 1.2rem; padding-bottom: 2.8rem;}
+        [data-testid="stSidebar"] {background: #101828;}
+        [data-testid="stSidebar"] * {color: #F9FAFB;}
+        [data-testid="stSidebar"] [data-baseweb="select"] * {color: #101828;}
+        [data-testid="stSidebar"] .stCaption {color: #D0D5DD !important;}
+        .hero {background: linear-gradient(118deg, #101828 0%, #202f4a 66%, #DA291C 160%); border-radius: 18px;
+               padding: 28px 32px 26px; color: white; margin-bottom: 18px;}
+        .hero-kicker {font-size: 0.75rem; letter-spacing: 0.16em; text-transform: uppercase; color: #D6A84B; font-weight: 700;}
+        .hero h1 {font-size: 2.2rem; margin: 0.25rem 0 0.35rem; line-height: 1.05; color: white;}
+        .hero p {margin: 0; color: #E5E7EB; font-size: 1rem;}
+        [data-testid="stMetric"] {background: #FFFFFF; border: 1px solid #E8ECF2; border-radius: 12px; padding: 12px 14px;}
+        [data-testid="stMetricLabel"] {color: #667085; font-size: 0.8rem;}
+        [data-testid="stMetricValue"] {color: #101828;}
+        .module-note {background: #F8FAFC; border-left: 3px solid #DA291C; border-radius: 4px; padding: 9px 12px; color: #475467; font-size: 0.88rem;}
+        .filter-summary {color: #475467; font-size: 0.9rem; margin: 0.2rem 0 1rem;}
+        .small-card {border: 1px solid #E8ECF2; border-radius: 12px; padding: 14px 16px; background: #FFFFFF;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 try:
     data = load_data()
 except FileNotFoundError as error:
     st.error(str(error))
-    st.info("Run the project analysis-generation commands before launching the dashboard.")
+    st.info("Run ` .\\.venv\\Scripts\\python.exe scripts\\build_outputs.py ` from the repository root, then restart the dashboard.")
     st.stop()
 
-shots = data["shots"].merge(
-    data["location"][["canonical_shot_id", "location_zone"]], on="canonical_shot_id", how="left", validate="one_to_one"
-)
+shots = data["shots"].copy()
 seasons = sorted(shots["season"].dropna().unique())
-selected_seasons = st.sidebar.multiselect("Seasons", seasons, default=seasons)
 states = ["drawing", "leading", "trailing"]
-selected_states = st.sidebar.multiselect("Game state", states, default=states)
-filtered = shots[shots["season"].isin(selected_seasons) & shots["game_state"].isin(selected_states)]
+outcomes = sorted(shots["outcome"].dropna().unique())
+home_away_options = sorted(shots["home_away"].dropna().unique())
+opponents = sorted(shots["opponent"].dropna().unique())
+managers = sorted(shots["manager"].dropna().unique())
+players = sorted(shots["player"].dropna().unique())
 
-goals = int(filtered["is_goal"].sum())
-xg = float(filtered["xg"].sum())
-cols = st.columns(4)
-cols[0].metric("Shots", f"{len(filtered):,}")
-cols[1].metric("Goals", f"{goals:,}")
-cols[2].metric("xG", f"{xg:.1f}")
-cols[3].metric("Goals − xG", f"{goals - xg:+.1f}")
+with st.sidebar:
+    st.markdown("## Analysis controls")
+    st.caption("Global filters apply to every module and exported shot record.")
+    selected_seasons = st.multiselect("Seasons", seasons, default=seasons)
+    selected_home_away = st.multiselect("Venue", home_away_options, default=home_away_options)
+    selected_opponents = st.multiselect("Opponent", opponents, placeholder="All opponents")
+    selected_managers = st.multiselect("Match-listed manager", managers, placeholder="All managers")
+    selected_players = st.multiselect("Shooter", players, placeholder="All shooters")
+    selected_states = st.multiselect("Game state before shot", states, default=states)
+    selected_outcomes = st.multiselect("Shot outcome", outcomes, default=outcomes)
+    selected_time = st.multiselect("Match-time segment", TIME_SEGMENTS, default=TIME_SEGMENTS)
+    penalty_mode = st.selectbox("Penalty treatment", ["All shots", "Non-penalty only", "Penalties only"])
+    st.divider()
+    st.markdown("**Dataset scope**")
+    st.caption("OpenPlay xG v1 | Premier League | 2017/18-2025/26 | 342 tracked United matches")
+    st.caption("Manager labels come from the provider's match metadata. They are not independently verified spell records.")
 
-st.subheader("Season trend")
-trend = data["finishing"][data["finishing"]["season"].isin(selected_seasons)]
-st.plotly_chart(finishing_trend(trend), use_container_width=True)
+filtered = shots[
+    shots["season"].isin(selected_seasons)
+    & shots["home_away"].isin(selected_home_away)
+    & shots["game_state"].isin(selected_states)
+    & shots["outcome"].isin(selected_outcomes)
+    & shots["time_segment"].isin(selected_time)
+].copy()
+if selected_opponents:
+    filtered = filtered[filtered["opponent"].isin(selected_opponents)]
+if selected_managers:
+    filtered = filtered[filtered["manager"].isin(selected_managers)]
+if selected_players:
+    filtered = filtered[filtered["player"].isin(selected_players)]
+if penalty_mode == "Non-penalty only":
+    filtered = filtered[~filtered["is_penalty"].fillna(False)]
+elif penalty_mode == "Penalties only":
+    filtered = filtered[filtered["is_penalty"].fillna(False)]
 
-left, right = st.columns(2)
-with left:
-    state = data["game_state"][data["game_state"]["season"].isin(selected_seasons)]
-    state = state[state["game_state"].isin(selected_states)].groupby("game_state", as_index=False)[["shots_per_90", "xg_per_90", "goals_per_90"]].mean()
-    st.plotly_chart(game_state_rates(state), use_container_width=True)
-with right:
-    calibration = data["calibration"]
-    st.plotly_chart(calibration_curve(calibration), use_container_width=True)
+st.markdown(
+    """
+    <div class="hero">
+      <div class="hero-kicker">Manchester United attacking intelligence</div>
+      <h1>Expected goals, made explorable.</h1>
+      <p>Trace how much United create, where it comes from, who drives it, and how outcomes compare with model expectation.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-st.subheader("Shot map")
-st.plotly_chart(shot_map(filtered), use_container_width=True)
+filter_text = f"{len(selected_seasons)} season(s) | {len(filtered):,} shots in the current selection | {filtered['canonical_match_id'].nunique():,} matches"
+st.markdown(f"<div class='filter-summary'>{filter_text}</div>", unsafe_allow_html=True)
 
-st.subheader("Player shooting")
-players = data["players"][data["players"]["season"].isin(selected_seasons)]
-st.dataframe(players.sort_values(["goals", "xg"], ascending=False), use_container_width=True, hide_index=True)
+if filtered.empty:
+    st.warning("No shots match the current filter combination. Expand one or more filters in the sidebar.")
+    st.stop()
 
-st.subheader("Filtered shot data")
-st.dataframe(filtered[["season", "match_date", "player", "xg", "is_goal", "game_state", "location_zone"]], use_container_width=True, hide_index=True)
+valid_xg = filtered["xg"].notna()
+total_xg = filtered.loc[valid_xg, "xg"].sum()
+total_goals = int(filtered["is_goal"].sum())
+total_shots = len(filtered)
+non_penalty_xg = filtered.loc[~filtered["is_penalty"].fillna(False), "xg"].sum()
+matches = filtered["canonical_match_id"].nunique()
+xg_per_shot = total_xg / valid_xg.sum() if valid_xg.any() else float("nan")
+
+kpis = st.columns(6)
+kpis[0].metric("Matches", f"{matches:,}")
+kpis[1].metric("Shots", f"{total_shots:,}")
+kpis[2].metric("xG", f"{total_xg:.1f}")
+kpis[3].metric("Goals", f"{total_goals:,}")
+kpis[4].metric("Goals - xG", f"{total_goals - total_xg:+.1f}")
+kpis[5].metric("Non-penalty xG", f"{non_penalty_xg:.1f}")
+
+summary = season_summary(filtered)
+state_table = state_summary(filtered, data["game_state"], selected_seasons, selected_states)
+players_table = player_summary(filtered)
+creators_table = creator_summary(filtered)
+managers_table = manager_summary(filtered)
+zone_table = filtered.groupby("location_zone", as_index=False, dropna=False, observed=False).agg(
+    shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+)
+zone_table["location_zone"] = zone_table["location_zone"].fillna("Unknown").str.replace("_", " ").str.title()
+time_table = filtered.groupby("time_segment", as_index=False, observed=False).agg(
+    shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+)
+time_table["time_segment"] = pd.Categorical(time_table["time_segment"], categories=TIME_SEGMENTS, ordered=True)
+time_table = time_table.sort_values("time_segment")
+
+tab_overview, tab_finishing, tab_state, tab_spatial, tab_players, tab_context, tab_data = st.tabs(
+    ["Overview", "Finishing", "Game state", "Shot profile", "Players", "Managers & league", "Data explorer"]
+)
+
+with tab_overview:
+    left, right = st.columns((1.35, 1))
+    with left:
+        st.plotly_chart(finishing_trend(summary), width="stretch", key="overview_trend")
+    with right:
+        st.plotly_chart(finishing_residual(summary), width="stretch", key="overview_residual")
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(zone_profile(zone_table), width="stretch", key="overview_zones")
+    with right:
+        outcome_table = filtered.groupby("outcome", as_index=False).agg(shots=("canonical_shot_id", "size"))
+        outcome_table = outcome_table.sort_values("shots", ascending=True)
+        outcome_fig = go.Figure(
+            go.Bar(
+                y=outcome_table["outcome"], x=outcome_table["shots"], orientation="h",
+                marker_color=[GOLD if item == "Goal" else "#98A2B3" for item in outcome_table["outcome"]],
+                hovertemplate="%{y}<br>Shots: %{x:,.0f}<extra></extra>",
+            )
+        )
+        outcome_fig.update_layout(
+            title={"text": "Outcome mix", "font": {"size": 17, "color": NAVY}}, template="plotly_white", height=360,
+            margin={"l": 18, "r": 18, "t": 58, "b": 20}, paper_bgcolor="white", plot_bgcolor="white",
+            font={"family": "Inter, Segoe UI, Arial, sans-serif", "color": NAVY},
+        )
+        outcome_fig.update_xaxes(title="Shots", showgrid=False, linecolor=GRID)
+        outcome_fig.update_yaxes(showgrid=True, gridcolor=GRID)
+        st.plotly_chart(outcome_fig, width="stretch", key="overview_outcomes")
+    st.markdown(
+        f"<div class='module-note'>Coverage: {matches:,} matches and {total_shots:,} shots in the current view. "
+        f"xG is available for {valid_xg.sum():,}/{total_shots:,} shots ({valid_xg.mean():.1%}). "
+        "The dashboard uses the provider's OpenPlay xG model; it should not be mixed with another provider's xG.</div>",
+        unsafe_allow_html=True,
+    )
+
+with tab_finishing:
+    left, right = st.columns((1.15, 1))
+    with left:
+        st.plotly_chart(finishing_residual(summary), width="stretch", key="finishing_residual")
+    with right:
+        calibration = calibration_table(filtered[valid_xg], bins=10)
+        calibration = calibration[calibration["shots"].gt(0)]
+        brier = calibration["brier_score"].iloc[0] if not calibration.empty else float("nan")
+        st.plotly_chart(calibration_curve(calibration), width="stretch", key="finishing_calibration")
+        st.caption(f"Brier score: {brier:.3f}. Error bars show 95% Wilson intervals for observed conversion.")
+    uncertainty = finishing_uncertainty(filtered, group_by=("season",))
+    season_finishing = summary.merge(uncertainty[["season", "ci_low", "ci_high"]], on="season", how="left")
+    st.subheader("Season finishing ledger")
+    st.dataframe(
+        season_finishing[["season", "matches", "shots", "xg", "goals", "goals_minus_xg", "xg_per_shot", "conversion", "ci_low", "ci_high"]],
+        column_config={
+            "xg": st.column_config.NumberColumn("xG", format="%.1f"),
+            "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
+            "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
+            "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%"),
+            "ci_low": st.column_config.NumberColumn("Conversion CI low", format="%.1%%"),
+            "ci_high": st.column_config.NumberColumn("Conversion CI high", format="%.1%%"),
+        },
+        width="stretch",
+        hide_index=True,
+    )
+    st.info("Goals minus xG is noisy, especially in small samples. Use the shot count and conversion interval alongside the residual.")
+
+with tab_state:
+    st.markdown("<div class='module-note'>Rates divide selected shot output by United's full-team minutes in each score state for the selected seasons. If you filter to a player, opponent, or outcome, interpret the rate as output within team state exposure, not a standalone match rate.</div>", unsafe_allow_html=True)
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(game_state_rates(state_table), width="stretch", key="state_rates")
+    with right:
+        st.plotly_chart(state_exposure(state_table), width="stretch", key="state_exposure")
+    left, right = st.columns((1.25, 1))
+    with left:
+        st.plotly_chart(time_profile(time_table), width="stretch", key="state_time")
+    with right:
+        display_state = state_table[["game_state", "exposure_minutes", "shots", "xg", "goals", "shots_per_90", "xg_per_90", "goals_per_90"]].copy()
+        st.subheader("State ledger")
+        st.dataframe(
+            display_state,
+            column_config={
+                "exposure_minutes": st.column_config.NumberColumn("Minutes", format="%.0f"),
+                "xg": st.column_config.NumberColumn("xG", format="%.1f"),
+                "shots_per_90": st.column_config.NumberColumn("Shots / 90", format="%.2f"),
+                "xg_per_90": st.column_config.NumberColumn("xG / 90", format="%.2f"),
+                "goals_per_90": st.column_config.NumberColumn("Goals / 90", format="%.2f"),
+            },
+            hide_index=True,
+            width="stretch",
+        )
+
+with tab_spatial:
+    st.markdown("<div class='module-note'>Coordinates are provider-normalised to the attacking direction. Gold markers are goals; larger markers carry more xG.</div>", unsafe_allow_html=True)
+    st.plotly_chart(shot_map(filtered), width="stretch", key="spatial_shot_map")
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(zone_profile(zone_table), width="stretch", key="spatial_zones")
+    with right:
+        distance_table = filtered.groupby("game_state", as_index=False, observed=False).agg(
+            shots=("canonical_shot_id", "size"), mean_distance_m=("distance_m", "mean"), mean_angle=("visible_angle", "mean"), xg=("xg", "sum")
+        )
+        distance_fig = go.Figure(
+            go.Bar(
+                x=distance_table["game_state"], y=distance_table["mean_distance_m"],
+                marker_color=[STATE_COLORS.get(value, MUTED) for value in distance_table["game_state"]],
+                customdata=distance_table[["shots", "mean_angle", "xg"]].to_numpy(),
+                hovertemplate="%{x}<br>Mean distance: %{y:.1f} m<br>Shots: %{customdata[0]:.0f}<br>Mean angle: %{customdata[1]:.2f} rad<br>xG: %{customdata[2]:.1f}<extra></extra>",
+            )
+        )
+        distance_fig.update_layout(
+            title={"text": "Shot geometry by game state", "font": {"size": 17, "color": NAVY}}, template="plotly_white", height=360,
+            margin={"l": 18, "r": 18, "t": 58, "b": 20}, paper_bgcolor="white", plot_bgcolor="white",
+            font={"family": "Inter, Segoe UI, Arial, sans-serif", "color": NAVY},
+        )
+        distance_fig.update_yaxes(title="Mean distance (m)", gridcolor=GRID)
+        distance_fig.update_xaxes(showgrid=False)
+        st.plotly_chart(distance_fig, width="stretch", key="spatial_geometry")
+    st.subheader("Location ledger")
+    location_display = zone_table.sort_values("xg", ascending=False).copy()
+    location_display["conversion"] = location_display["goals"] / location_display["shots"]
+    st.dataframe(
+        location_display,
+        column_config={"xg": st.column_config.NumberColumn("xG", format="%.1f"), "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%")},
+        hide_index=True,
+        width="stretch",
+    )
+
+with tab_players:
+    st.markdown("<div class='module-note'>Creator output means direct assisted-shot xG only. It does not infer key passes or broader shot creation where the provider does not explicitly support it.</div>", unsafe_allow_html=True)
+    minimum_shots = st.slider("Minimum shots for player tables", min_value=1, max_value=100, value=10, step=1)
+    qualified_players = players_table[players_table["shots"].ge(minimum_shots)].copy()
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(player_contribution(qualified_players, metric="xg", title="Top shooters by xG", label="xG"), width="stretch", key="player_shooting")
+    with right:
+        st.plotly_chart(player_contribution(creators_table, metric="xg_created", title="Top direct creators by xG created", label="xG created"), width="stretch", key="player_creators")
+    st.subheader("Shooting and finishing")
+    st.dataframe(
+        qualified_players,
+        column_config={
+            "xg": st.column_config.NumberColumn("xG", format="%.1f"),
+            "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
+            "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
+            "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%"),
+        },
+        hide_index=True,
+        width="stretch",
+    )
+    with st.expander("Direct chance creation table", expanded=False):
+        st.dataframe(
+            creators_table,
+            column_config={
+                "xg_created": st.column_config.NumberColumn("xG created", format="%.1f"),
+                "xg_per_assisted_shot": st.column_config.NumberColumn("xG / assisted shot", format="%.3f"),
+            },
+            hide_index=True,
+            width="stretch",
+        )
+
+with tab_context:
+    st.markdown("<div class='module-note'>Manager comparisons are descriptive. Opposition, squad quality, injuries, recruitment, venue, and transition periods all confound apparent differences.</div>", unsafe_allow_html=True)
+    left, right = st.columns((1.18, 1))
+    with left:
+        if managers_table.empty:
+            st.info("No manager-labelled shots match the current filters.")
+        else:
+            st.plotly_chart(manager_scatter(managers_table), width="stretch", key="context_managers")
+    with right:
+        st.subheader("Manager-season ledger")
+        st.dataframe(
+            managers_table,
+            column_config={
+                "xg": st.column_config.NumberColumn("xG", format="%.1f"),
+                "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
+                "xg_per_match": st.column_config.NumberColumn("xG / match", format="%.2f"),
+                "goals_per_match": st.column_config.NumberColumn("Goals / match", format="%.2f"),
+            },
+            hide_index=True,
+            width="stretch",
+        )
+    benchmark = league_summary(data["benchmark"], selected_seasons)
+    peer_options = sorted(benchmark.loc[~benchmark["is_manchester_united"], "team"].unique())
+    default_peers = [team for team in ["Arsenal", "Liverpool", "Man City", "Chelsea", "Tottenham"] if team in peer_options]
+    selected_peers = st.multiselect("Highlight league peers", peer_options, default=default_peers, key="league_peers")
+    st.plotly_chart(league_benchmark(benchmark, selected_peers), width="stretch", key="context_league")
+    united_rank = benchmark.loc[benchmark["is_manchester_united"]]
+    if not united_rank.empty:
+        rank = int(united_rank["xg_rank"].iloc[0])
+        st.caption(f"United rank {rank} of {len(benchmark)} teams by xG per match across the selected season set. League benchmark uses the provider's full Premier League data and is not affected by shot-level player/opponent filters.")
+
+with tab_data:
+    st.markdown("<div class='module-note'>Every visible aggregate above comes from this filtered shot population. Export it for audit, notebook work, or a presentation handoff.</div>", unsafe_allow_html=True)
+    export_columns = [
+        "canonical_shot_id", "match_date", "season", "competition", "opponent", "home_away", "manager", "player", "assisting_player",
+        "minute", "time_segment", "game_state", "location_zone", "distance_m", "visible_angle", "xg", "is_goal", "is_penalty", "outcome", "source_url",
+    ]
+    export = filtered[export_columns].sort_values(["match_date", "minute", "canonical_shot_id"]).copy()
+    st.download_button(
+        "Download filtered shots as CSV",
+        data=export.to_csv(index=False).encode("utf-8"),
+        file_name="manchester_united_xg_filtered_shots.csv",
+        mime="text/csv",
+    )
+    st.dataframe(
+        export,
+        column_config={
+            "xg": st.column_config.NumberColumn("xG", format="%.3f"),
+            "distance_m": st.column_config.NumberColumn("Distance (m)", format="%.1f"),
+            "visible_angle": st.column_config.NumberColumn("Angle (rad)", format="%.2f"),
+            "source_url": st.column_config.LinkColumn("Provider match link", display_text="Open match"),
+        },
+        hide_index=True,
+        width="stretch",
+        height=560,
+    )
+    st.caption("Source: OpenPlay (Noah Bair), CC-BY 4.0. See DATA_LICENSE.md for attribution, provenance, and redistribution notes.")
