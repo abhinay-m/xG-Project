@@ -29,11 +29,11 @@ Work through these items in order. Keep only one unchecked item active at a time
 
 ## Step 3 - Score and game state
 
-- [ ] Load the full event stream for selected matches.
-- [ ] Reconstruct scores immediately before each shot.
-- [ ] Handle own goals, disallowed goals, shootouts, stoppage time and extra time.
-- [ ] Validate reconstructed scores against match records.
-- [ ] Add leading/drawing/trailing features and tests.
+- [x] Load the full event stream for selected matches.
+- [x] Reconstruct scores immediately before each shot.
+- [x] Handle own goals, disallowed goals, shootouts, stoppage time and extra time.
+- [x] Validate reconstructed scores against match records.
+- [x] Add leading/drawing/trailing features and tests.
 
 ## Step 4 - Analytical modules
 
