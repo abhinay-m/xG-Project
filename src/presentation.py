@@ -76,6 +76,128 @@ def finishing_residual(table: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def manager_season_residual(table: pd.DataFrame) -> go.Figure:
+    """Chronological finishing residual for each eligible manager-season."""
+
+    selected = table.copy()
+    selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
+    selected = selected.sort_values(["season", "manager", "goals_minus_xg"])
+    fig = go.Figure(
+        go.Bar(
+            x=selected["goals_minus_xg"], y=selected["manager_season"], orientation="h",
+            marker_color=[TEAL if value >= 0 else RED for value in selected["goals_minus_xg"]],
+            customdata=selected[["matches", "shots", "goals", "xg"]].to_numpy(),
+            hovertemplate=(
+                "%{y}<br>Goals - xG: %{x:+.1f}<br>Goals: %{customdata[2]:.0f}"
+                "<br>xG: %{customdata[3]:.1f}<br>Shots: %{customdata[1]:.0f}"
+                "<br>Matches: %{customdata[0]:.0f}<extra></extra>"
+            ),
+        )
+    )
+    _base_layout(fig, "Finishing residual by manager-season (5+ matches)", height=max(420, len(selected) * 31))
+    fig.add_vline(x=0, line_color=MUTED, line_width=1)
+    fig.update_xaxes(title="Goals - xG")
+    fig.update_yaxes(title=None, categoryorder="array", categoryarray=selected["manager_season"].tolist())
+    return fig
+
+
+def manager_season_quality(table: pd.DataFrame) -> go.Figure:
+    """Compare shot quality and conversion for each manager-season."""
+
+    selected = table.copy()
+    selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
+    fig = go.Figure(
+        go.Scatter(
+            x=selected["xg_per_shot"], y=selected["conversion"], mode="markers+text",
+            text=selected["manager_season"], textposition="top center", textfont={"size": 9},
+            marker={
+                "size": 8 + selected["shots"].clip(lower=1) ** 0.5,
+                "color": selected["goals_minus_xg"],
+                "colorscale": [[0, RED], [0.5, "#D0D5DD"], [1, TEAL]],
+                "showscale": True, "colorbar": {"title": "Goals - xG"},
+                "line": {"color": "white", "width": 1},
+            },
+            customdata=selected[["matches", "shots", "xg", "goals_minus_xg"]].to_numpy(),
+            hovertemplate=(
+                "%{text}<br>xG / shot: %{x:.3f}<br>Conversion: %{y:.1%}"
+                "<br>Shots: %{customdata[1]:.0f}<br>xG: %{customdata[2]:.1f}"
+                "<br>Goals - xG: %{customdata[3]:+.1f}<extra></extra>"
+            ),
+        )
+    )
+    _base_layout(fig, "Shot quality versus conversion by manager-season", height=500)
+    fig.update_xaxes(title="xG per shot")
+    fig.update_yaxes(title="Observed conversion", tickformat=".0%")
+    return fig
+
+
+def manager_season_zone_heatmap(table: pd.DataFrame) -> go.Figure:
+    """Heatmap of shot share by location zone and manager-season."""
+
+    selected = table.copy()
+    selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
+    pivot = selected.pivot_table(index="manager_season", columns="location_zone", values="shot_share", aggfunc="sum", fill_value=0)
+    pivot = pivot.loc[selected.drop_duplicates("manager_season")["manager_season"].tolist()]
+    pivot = pivot.reindex(sorted(pivot.columns), axis=1)
+    fig = go.Figure(
+        go.Heatmap(
+            z=pivot.to_numpy() * 100, x=[str(value).replace("_", " ") for value in pivot.columns], y=pivot.index,
+            colorscale=[[0, "#F8FAFC"], [0.45, "#B9D4F5"], [1, BLUE]],
+            colorbar={"title": "Shot share %"},
+            hovertemplate="%{y}<br>%{x}<br>Shot share: %{z:.1f}%<extra></extra>",
+        )
+    )
+    _base_layout(fig, "Where shots came from by manager-season", height=max(430, len(pivot) * 30))
+    fig.update_xaxes(title=None, tickangle=-35)
+    fig.update_yaxes(title=None, autorange="reversed")
+    return fig
+
+
+def manager_season_player_mix(table: pd.DataFrame) -> go.Figure:
+    """Selected manager-season player xG share with residual encoded by colour."""
+
+    selected = table.nlargest(10, "xg").sort_values("xg")
+    fig = go.Figure(
+        go.Bar(
+            x=selected["xg_share"] * 100, y=selected["player"], orientation="h",
+            marker_color=[TEAL if value >= 0 else RED for value in selected["goals_minus_xg"]],
+            customdata=selected[["shots", "xg", "goals", "goals_minus_xg", "xg_per_shot"]].to_numpy(),
+            hovertemplate=(
+                "%{y}<br>xG share: %{x:.1f}%<br>Shots: %{customdata[0]:.0f}"
+                "<br>xG: %{customdata[1]:.1f}<br>Goals: %{customdata[2]:.0f}"
+                "<br>Goals - xG: %{customdata[3]:+.1f}<br>xG / shot: %{customdata[4]:.3f}<extra></extra>"
+            ),
+        )
+    )
+    _base_layout(fig, "Who received the xG? (selected manager-season)", height=max(360, len(selected) * 32))
+    fig.update_xaxes(title="Share of manager-season xG", ticksuffix="%")
+    fig.update_yaxes(title=None)
+    return fig
+
+
+def residual_contributors(table: pd.DataFrame, *, label_column: str, title: str) -> go.Figure:
+    """Positive/negative goals-minus-xG contributions for a selected group."""
+
+    selected = table.sort_values("goals_minus_xg").copy()
+    labels = selected[label_column].astype(str).str.replace("_", " ").str.title()
+    fig = go.Figure(
+        go.Bar(
+            x=selected["goals_minus_xg"], y=labels, orientation="h",
+            marker_color=[TEAL if value >= 0 else RED for value in selected["goals_minus_xg"]],
+            customdata=selected[["shots", "xg", "goals"]].to_numpy(),
+            hovertemplate=(
+                "%{y}<br>Goals - xG: %{x:+.2f}<br>Shots: %{customdata[0]:.0f}"
+                "<br>xG: %{customdata[1]:.2f}<br>Goals: %{customdata[2]:.0f}<extra></extra>"
+            ),
+        )
+    )
+    _base_layout(fig, title, height=max(340, len(selected) * 27))
+    fig.add_vline(x=0, line_color=MUTED, line_width=1)
+    fig.update_xaxes(title="Goals - xG")
+    fig.update_yaxes(title=None)
+    return fig
+
+
 def game_state_rates(table: pd.DataFrame) -> go.Figure:
     """Exposure-adjusted shot, xG and goal rates by game state."""
 

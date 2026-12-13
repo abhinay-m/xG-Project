@@ -22,8 +22,13 @@ from src.presentation import (
     finishing_trend,
     game_state_rates,
     league_benchmark,
+    manager_season_player_mix,
+    manager_season_quality,
+    manager_season_residual,
+    manager_season_zone_heatmap,
     manager_scatter,
     player_contribution,
+    residual_contributors,
     shot_map,
     state_exposure,
     time_profile,
@@ -132,6 +137,54 @@ def manager_summary(shots: pd.DataFrame) -> pd.DataFrame:
     summary["xg_per_match"] = summary["xg"] / summary["matches"]
     summary["goals_per_match"] = summary["goals"] / summary["matches"]
     return summary.sort_values(["season", "manager"])
+
+
+def manager_season_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    """Build the finishing diagnostic grain: one row per manager-season."""
+
+    summary = shots.groupby(["manager", "season"], as_index=False, observed=True).agg(
+        matches=("canonical_match_id", "nunique"),
+        shots=("canonical_shot_id", "size"),
+        goals=("is_goal", "sum"),
+        xg=("xg", "sum"),
+        mean_distance_m=("distance_m", "mean"),
+        mean_angle=("visible_angle", "mean"),
+    )
+    summary["goals"] = summary["goals"].astype(int)
+    summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["conversion"] = summary["goals"] / summary["shots"]
+    summary["xg_per_shot"] = summary["xg"] / summary["shots"]
+    return summary.sort_values(["season", "manager"]).reset_index(drop=True)
+
+
+def manager_season_player_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    """Summarise player responsibility and residual inside each manager-season."""
+
+    selected = shots.dropna(subset=["player"]).copy()
+    table = selected.groupby(["manager", "season", "player"], as_index=False, observed=True).agg(
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    table["goals"] = table["goals"].astype(int)
+    table["goals_minus_xg"] = table["goals"] - table["xg"]
+    table["xg_per_shot"] = table["xg"] / table["shots"]
+    table["xg_share"] = table["xg"] / table.groupby(["manager", "season"], observed=True)["xg"].transform("sum")
+    table["shot_share"] = table["shots"] / table.groupby(["manager", "season"], observed=True)["shots"].transform("sum")
+    return table
+
+
+def manager_season_zone_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    """Summarise location mix and zone-level finishing by manager-season."""
+
+    selected = shots.copy()
+    selected["location_zone"] = selected["location_zone"].fillna("unknown")
+    table = selected.groupby(["manager", "season", "location_zone"], as_index=False, observed=True).agg(
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    table["goals"] = table["goals"].astype(int)
+    table["goals_minus_xg"] = table["goals"] - table["xg"]
+    table["shot_share"] = table["shots"] / table.groupby(["manager", "season"], observed=True)["shots"].transform("sum")
+    table["xg_per_shot"] = table["xg"] / table["shots"]
+    return table
 
 
 def state_summary(shots: pd.DataFrame, state_inputs: pd.DataFrame, seasons: list[str], states: list[str]) -> pd.DataFrame:
@@ -303,6 +356,25 @@ kpis[4].metric("Goals - xG", f"{total_goals - total_xg:+.1f}")
 kpis[5].metric("Non-penalty xG", f"{non_penalty_xg:.1f}")
 
 summary = season_summary(filtered)
+manager_season_table = manager_season_summary(filtered)
+manager_season_players = manager_season_player_summary(filtered)
+manager_season_zones = manager_season_zone_summary(filtered)
+top_three_xg = (
+    manager_season_players.sort_values("xg", ascending=False)
+    .groupby(["manager", "season"], observed=True)
+    .head(3)
+    .groupby(["manager", "season"], as_index=False, observed=True)["xg_share"]
+    .sum()
+    .rename(columns={"xg_share": "top_three_xg_share"})
+)
+top_player = (
+    manager_season_players.sort_values("xg", ascending=False)
+    .drop_duplicates(["manager", "season"])
+    [["manager", "season", "player", "xg_share"]]
+    .rename(columns={"player": "top_xg_player", "xg_share": "top_xg_share"})
+)
+manager_season_table = manager_season_table.merge(top_three_xg, on=["manager", "season"], how="left")
+manager_season_table = manager_season_table.merge(top_player, on=["manager", "season"], how="left")
 state_table = state_summary(filtered, data["game_state"], selected_seasons, selected_states)
 players_table = player_summary(filtered)
 creators_table = creator_summary(filtered)
@@ -356,32 +428,78 @@ with tab_overview:
     )
 
 with tab_finishing:
-    left, right = st.columns((1.15, 1))
+    st.markdown(
+        "<div class='module-note'>This module uses manager-season as the unit of analysis. "
+        "A season with multiple managers is split into separate spells, and every displayed spell has at least five matches. "
+        "The provider does not supply reliable player-position labels, so player identity and shot-location proxies are used instead of inferring roles.</div>",
+        unsafe_allow_html=True,
+    )
+    st.plotly_chart(manager_season_residual(manager_season_table), width="stretch", key="finishing_manager_season_residual")
+
+    left, right = st.columns((1.1, 1))
     with left:
-        st.plotly_chart(finishing_residual(summary), width="stretch", key="finishing_residual")
+        st.plotly_chart(manager_season_quality(manager_season_table), width="stretch", key="finishing_manager_season_quality")
     with right:
-        calibration = calibration_table(filtered[valid_xg], bins=10)
-        calibration = calibration[calibration["shots"].gt(0)]
-        brier = calibration["brier_score"].iloc[0] if not calibration.empty else float("nan")
-        st.plotly_chart(calibration_curve(calibration), width="stretch", key="finishing_calibration")
-        st.caption(f"Brier score: {brier:.3f}. Error bars show 95% Wilson intervals for observed conversion.")
-    uncertainty = finishing_uncertainty(filtered, group_by=("season",))
-    season_finishing = summary.merge(uncertainty[["season", "ci_low", "ci_high"]], on="season", how="left")
-    st.subheader("Season finishing ledger")
+        calibration = manager_season_table.rename(
+            columns={"xg_per_shot": "expected_rate", "conversion": "observed_rate"}
+        )[["manager", "season", "expected_rate", "observed_rate", "shots", "goals"]].copy()
+        uncertainty = finishing_uncertainty(
+            filtered.assign(season=filtered["season"].astype(str)), group_by=("manager", "season")
+        )
+        calibration = calibration.merge(uncertainty[["manager", "season", "ci_low", "ci_high"]], on=["manager", "season"], how="left")
+        st.plotly_chart(calibration_curve(calibration), width="stretch", key="finishing_manager_season_calibration")
+        st.caption("Each point is one manager-season. Error bars are 95% Wilson intervals for conversion; colour is goals minus xG.")
+
+    st.subheader("Where the residual changed")
+    st.plotly_chart(manager_season_zone_heatmap(manager_season_zones), width="stretch", key="finishing_manager_season_zones")
+
+    display_manager_season = manager_season_table.copy()
+    display_manager_season["manager-season"] = display_manager_season["manager"].astype(str) + " | " + display_manager_season["season"].astype(str)
     st.dataframe(
-        season_finishing[["season", "matches", "shots", "xg", "goals", "goals_minus_xg", "xg_per_shot", "conversion", "ci_low", "ci_high"]],
+        display_manager_season[["manager-season", "matches", "shots", "xg", "goals", "goals_minus_xg", "xg_per_shot", "conversion", "mean_distance_m", "top_xg_player", "top_xg_share", "top_three_xg_share"]],
         column_config={
             "xg": st.column_config.NumberColumn("xG", format="%.1f"),
             "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
             "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
             "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%"),
-            "ci_low": st.column_config.NumberColumn("Conversion CI low", format="%.1f%%"),
-            "ci_high": st.column_config.NumberColumn("Conversion CI high", format="%.1f%%"),
+            "mean_distance_m": st.column_config.NumberColumn("Mean distance (m)", format="%.1f"),
+            "top_xg_share": st.column_config.NumberColumn("Top player xG share", format="%.1f%%"),
+            "top_three_xg_share": st.column_config.NumberColumn("Top 3 xG share", format="%.1f%%"),
         },
         width="stretch",
         hide_index=True,
     )
-    st.info("Goals minus xG is noisy, especially in small samples. Use the shot count and conversion interval alongside the residual.")
+
+    focus_options = display_manager_season["manager-season"].tolist()
+    focus_key = st.selectbox("Inspect one manager-season", focus_options, key="finishing_focus_manager_season")
+    focus_row = display_manager_season[display_manager_season["manager-season"].eq(focus_key)].iloc[0]
+    focus_manager = focus_row["manager"]
+    focus_season = focus_row["season"]
+    focus_players = manager_season_players[
+        manager_season_players["manager"].eq(focus_manager) & manager_season_players["season"].eq(focus_season)
+    ].copy()
+    focus_zones = manager_season_zones[
+        manager_season_zones["manager"].eq(focus_manager) & manager_season_zones["season"].eq(focus_season)
+    ].copy()
+    player_contributors = focus_players.assign(abs_residual=lambda frame: frame["goals_minus_xg"].abs()).nlargest(10, "abs_residual")
+    zone_contributors = focus_zones.assign(abs_residual=lambda frame: frame["goals_minus_xg"].abs()).nlargest(10, "abs_residual")
+    st.subheader(f"Driver drilldown: {focus_key}")
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(manager_season_player_mix(focus_players), width="stretch", key="finishing_focus_player_mix")
+    with right:
+        st.plotly_chart(
+            residual_contributors(player_contributors, label_column="player", title="Player residual contributions"),
+            width="stretch", key="finishing_focus_player_residual",
+        )
+    st.plotly_chart(
+        residual_contributors(zone_contributors, label_column="location_zone", title="Location-zone residual contributions"),
+        width="stretch", key="finishing_focus_zone_residual",
+    )
+    st.info(
+        "Interpretation: xG per shot describes the quality of the chances; conversion and goals minus xG describe execution against those chances; "
+        "player xG share and zone mix describe responsibility and shot-selection shifts. These data cannot identify a player's tactical position."
+    )
 
 with tab_state:
     st.markdown("<div class='module-note'>Rates divide selected shot output by United's full-team minutes in each score state for the selected seasons. If you filter to a player, opponent, or outcome, interpret the rate as output within team state exposure, not a standalone match rate.</div>", unsafe_allow_html=True)
