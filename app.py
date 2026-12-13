@@ -35,6 +35,7 @@ ROOT = Path(__file__).parent
 PROCESSED = ROOT / "data" / "processed"
 DERIVED = ROOT / "data" / "derived"
 TIME_SEGMENTS = ["0-15", "16-30", "31-45", "46-60", "61-75", "76-90", "90+"]
+MIN_MANAGER_MATCHES = 5
 
 
 @st.cache_data
@@ -203,7 +204,17 @@ except FileNotFoundError as error:
     st.info("Run ` .\\.venv\\Scripts\\python.exe scripts\\build_outputs.py ` from the repository root, then restart the dashboard.")
     st.stop()
 
-shots = data["shots"].copy()
+# Apply the minimum manager-tenure rule before deriving any dashboard metric.
+# Tenure is measured as distinct United matches with that provider-listed manager.
+all_shots = data["shots"].copy()
+manager_match_counts = (
+    all_shots.dropna(subset=["manager"])
+    .groupby("manager")["canonical_match_id"]
+    .nunique()
+)
+eligible_managers = manager_match_counts[manager_match_counts.ge(MIN_MANAGER_MATCHES)].index
+shots = all_shots[all_shots["manager"].isin(eligible_managers)].copy()
+excluded_short_tenure_shots = len(all_shots) - len(shots)
 seasons = sorted(shots["season"].dropna().unique())
 states = ["drawing", "leading", "trailing"]
 outcomes = sorted(shots["outcome"].dropna().unique())
@@ -227,6 +238,7 @@ with st.sidebar:
     st.divider()
     st.markdown("**Dataset scope**")
     st.caption("OpenPlay xG v1 | Premier League | 2017/18-2025/26 | 342 tracked United matches")
+    st.caption(f"All charts exclude manager tenures shorter than {MIN_MANAGER_MATCHES} matches ({excluded_short_tenure_shots:,} shots excluded).")
     st.caption("Manager labels come from the provider's match metadata. They are not independently verified spell records.")
 
 filtered = shots[
