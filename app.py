@@ -166,6 +166,7 @@ def manager_season_summary(shots: pd.DataFrame) -> pd.DataFrame:
     )
     summary["goals"] = summary["goals"].astype(int)
     summary["goals_minus_xg"] = summary["goals"] - summary["xg"]
+    summary["goals_xg_ratio_minus_one"] = summary["goals"] / summary["xg"].where(summary["xg"].ne(0)) - 1
     summary["conversion"] = summary["goals"] / summary["shots"]
     summary["xg_per_shot"] = summary["xg"] / summary["shots"]
     return summary.sort_values(["season", "manager"]).reset_index(drop=True)
@@ -501,10 +502,11 @@ with tab_finishing:
     display_manager_season = manager_season_table.copy()
     display_manager_season["manager-season"] = display_manager_season["manager"].astype(str) + " | " + display_manager_season["season"].astype(str)
     st.dataframe(
-        display_manager_season[["manager-season", "matches", "shots", "xg", "goals", "goals_minus_xg", "xg_per_shot", "conversion", "mean_distance_m", "top_xg_player", "top_xg_share", "top_three_xg_share"]],
+        display_manager_season[["manager-season", "matches", "shots", "xg", "goals", "goals_minus_xg", "goals_xg_ratio_minus_one", "xg_per_shot", "conversion", "mean_distance_m", "top_xg_player", "top_xg_share", "top_three_xg_share"]],
         column_config={
             "xg": st.column_config.NumberColumn("xG", format="%.1f"),
             "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
+            "goals_xg_ratio_minus_one": st.column_config.NumberColumn("Goals / xG - 1", format="%+.1%%"),
             "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
             "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%"),
             "mean_distance_m": st.column_config.NumberColumn("Mean distance (m)", format="%.1f"),

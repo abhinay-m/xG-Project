@@ -86,10 +86,11 @@ def manager_season_residual(table: pd.DataFrame) -> go.Figure:
         go.Bar(
             x=selected["goals_minus_xg"], y=selected["manager_season"], orientation="h",
             marker_color=[TEAL if value >= 0 else RED for value in selected["goals_minus_xg"]],
-            customdata=selected[["matches", "shots", "goals", "xg"]].to_numpy(),
+            customdata=selected[["matches", "shots", "goals", "xg", "goals_xg_ratio_minus_one"]].to_numpy(),
             hovertemplate=(
                 "%{y}<br>Goals - xG: %{x:+.1f}<br>Goals: %{customdata[2]:.0f}"
-                "<br>xG: %{customdata[3]:.1f}<br>Shots: %{customdata[1]:.0f}"
+                "<br>xG: %{customdata[3]:.1f}<br>Goals / xG - 1: %{customdata[4]:+.1%}"
+                "<br>Shots: %{customdata[1]:.0f}"
                 "<br>Matches: %{customdata[0]:.0f}<extra></extra>"
             ),
         )
