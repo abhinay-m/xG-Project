@@ -204,16 +204,25 @@ except FileNotFoundError as error:
     st.info("Run ` .\\.venv\\Scripts\\python.exe scripts\\build_outputs.py ` from the repository root, then restart the dashboard.")
     st.stop()
 
-# Apply the minimum manager-tenure rule before deriving any dashboard metric.
-# Tenure is measured as distinct United matches with that provider-listed manager.
+# Apply the minimum manager-season tenure rule before deriving any dashboard metric.
+# Tenure is measured as distinct United matches for that provider-listed manager
+# within that football season. A manager's longer spell in another season does
+# not make a short caretaker/interim spell eligible.
 all_shots = data["shots"].copy()
-manager_match_counts = (
+manager_season_match_counts = (
     all_shots.dropna(subset=["manager"])
-    .groupby("manager")["canonical_match_id"]
+    .groupby(["manager", "season"])["canonical_match_id"]
     .nunique()
 )
-eligible_managers = manager_match_counts[manager_match_counts.ge(MIN_MANAGER_MATCHES)].index
-shots = all_shots[all_shots["manager"].isin(eligible_managers)].copy()
+eligible_manager_seasons = manager_season_match_counts[
+    manager_season_match_counts.ge(MIN_MANAGER_MATCHES)
+].reset_index()[["manager", "season"]]
+shots = all_shots.merge(
+    eligible_manager_seasons,
+    on=["manager", "season"],
+    how="inner",
+    validate="many_to_one",
+)
 excluded_short_tenure_shots = len(all_shots) - len(shots)
 seasons = sorted(shots["season"].dropna().unique())
 states = ["drawing", "leading", "trailing"]
