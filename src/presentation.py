@@ -135,6 +135,8 @@ def manager_season_zone_heatmap(table: pd.DataFrame) -> go.Figure:
     """Heatmap of shot share by location zone and manager-season."""
 
     selected = table.copy()
+    selected["_season_start"] = pd.to_numeric(selected["season"].astype(str).str[:4], errors="coerce")
+    selected = selected.sort_values(["_season_start", "manager", "location_zone"])
     selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
     pivot = selected.pivot_table(index="manager_season", columns="location_zone", values="shot_share", aggfunc="sum", fill_value=0)
     pivot = pivot.loc[selected.drop_duplicates("manager_season")["manager_season"].tolist()]
@@ -157,6 +159,8 @@ def manager_season_position_heatmap(table: pd.DataFrame) -> go.Figure:
     """Heatmap of shooter-position xG share by manager-season."""
 
     selected = table.copy()
+    selected["_season_start"] = pd.to_numeric(selected["season"].astype(str).str[:4], errors="coerce")
+    selected = selected.sort_values(["_season_start", "manager", "position_group"])
     selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
     pivot = selected.pivot_table(index="manager_season", columns="position_group", values="xg_share", aggfunc="sum", fill_value=0)
     pivot = pivot.loc[selected.drop_duplicates("manager_season")["manager_season"].tolist()]
