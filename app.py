@@ -260,7 +260,12 @@ st.markdown(
         .block-container {max-width: 1500px; padding-top: 1.2rem; padding-bottom: 2.8rem;}
         [data-testid="stSidebar"] {background: #101828;}
         [data-testid="stSidebar"] * {color: #F9FAFB;}
-        [data-testid="stSidebar"] [data-baseweb="select"] * {color: #101828;}
+        [data-testid="stSidebar"] [data-baseweb="select"] *,
+        [data-testid="stSidebar"] [data-baseweb="select"] input,
+        [data-testid="stSidebar"] [data-baseweb="select"] [role="button"] {
+            color: #101828 !important;
+            -webkit-text-fill-color: #101828 !important;
+        }
         [data-testid="stSidebar"] .stCaption {color: #D0D5DD !important;}
         .hero {background: linear-gradient(118deg, #101828 0%, #202f4a 66%, #DA291C 160%); border-radius: 18px;
                padding: 28px 32px 26px; color: white; margin-bottom: 18px;}
@@ -324,7 +329,7 @@ with st.sidebar:
     selected_states = st.multiselect("Game state before shot", states, default=states)
     selected_outcomes = st.multiselect("Shot outcome", outcomes, default=outcomes)
     selected_time = st.multiselect("Match-time segment", TIME_SEGMENTS, default=TIME_SEGMENTS)
-    penalty_mode = st.selectbox("Penalty treatment", ["All shots", "Non-penalty only", "Penalties only"])
+    penalty_mode = st.selectbox("Penalty treatment", ["Non-penalty only", "All shots", "Penalties only"], index=0)
     st.divider()
     st.markdown("**Dataset scope**")
     st.caption("OpenPlay xG v1 | Premier League | 2017/18-2025/26 | 342 tracked United matches")
