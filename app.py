@@ -443,12 +443,16 @@ with tab_finishing:
         calibration = manager_season_table.rename(
             columns={"xg_per_shot": "expected_rate", "conversion": "observed_rate"}
         )[["manager", "season", "expected_rate", "observed_rate", "shots", "goals"]].copy()
+        calibration["manager_season"] = calibration["manager"].astype(str) + " | " + calibration["season"].astype(str)
         uncertainty = finishing_uncertainty(
             filtered.assign(season=filtered["season"].astype(str)), group_by=("manager", "season")
         )
         calibration = calibration.merge(uncertainty[["manager", "season", "ci_low", "ci_high"]], on=["manager", "season"], how="left")
-        st.plotly_chart(calibration_curve(calibration), width="stretch", key="finishing_manager_season_calibration")
-        st.caption("Each point is one manager-season. Error bars are 95% Wilson intervals for conversion; colour is goals minus xG.")
+        st.plotly_chart(
+            calibration_curve(calibration, title="Manager-season calibration: xG/shot versus conversion"),
+            width="stretch", key="finishing_manager_season_calibration",
+        )
+        st.caption("Each point is one manager-season. The axes are zoomed to the observed range; error bars are 95% Wilson intervals for conversion.")
 
     st.subheader("Where the residual changed")
     st.plotly_chart(manager_season_zone_heatmap(manager_season_zones), width="stretch", key="finishing_manager_season_zones")

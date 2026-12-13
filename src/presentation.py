@@ -290,7 +290,7 @@ def shot_map(shots: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def calibration_curve(table: pd.DataFrame) -> go.Figure:
+def calibration_curve(table: pd.DataFrame, *, title: str = "xG calibration") -> go.Figure:
     """Observed versus expected goal rate with confidence intervals when present."""
 
     error_y = None
@@ -302,29 +302,42 @@ def calibration_curve(table: pd.DataFrame) -> go.Figure:
             "visible": True,
             "color": MUTED,
         }
-    hover = "Expected: %{x:.3f}<br>Observed: %{y:.3f}"
+    manager_season = "manager_season" in table.columns
+    hover = "Expected: %{x:.1%}<br>Observed: %{y:.1%}"
     if "shots" in table:
-        hover += "<br>Shots: %{customdata[0]:,.0f}"
-        customdata = table[["shots"]].to_numpy()
+        shots_index = 1 if manager_season else 0
+        hover += f"<br>Shots: %{{customdata[{shots_index}]:,.0f}}"
+        custom_columns = ["shots"]
     else:
-        customdata = None
+        custom_columns = []
+    if manager_season:
+        hover = "%{customdata[0]}<br>" + hover
+        custom_columns = ["manager_season", *custom_columns]
+    customdata = table[custom_columns].to_numpy() if custom_columns else None
+    max_value = float(pd.concat([table["expected_rate"], table["observed_rate"]]).max())
+    min_value = float(pd.concat([table["expected_rate"], table["observed_rate"]]).min())
+    span = max_value - min_value
+    padding = max(0.01, span * 0.20)
+    axis_max = min(1.0, max_value + padding)
+    axis_min = max(0.0, min_value - padding)
+    mode = "markers" if manager_season else "markers+lines"
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=table["expected_rate"], y=table["observed_rate"], mode="markers+lines", name="Observed",
+            x=table["expected_rate"], y=table["observed_rate"], mode=mode, name="Observed",
             line={"color": RED, "width": 2}, marker={"size": 9, "color": RED},
             error_y=error_y, customdata=customdata, hovertemplate=hover + "<extra></extra>",
         )
     )
     fig.add_trace(
         go.Scatter(
-            x=[0, 1], y=[0, 1], mode="lines", name="Perfect calibration",
+            x=[axis_min, axis_max], y=[axis_min, axis_max], mode="lines", name="Perfect calibration",
             line={"dash": "dash", "color": MUTED}, hoverinfo="skip",
         )
     )
-    _base_layout(fig, "xG calibration")
-    fig.update_xaxes(title="Mean xG", range=[0, 1])
-    fig.update_yaxes(title="Observed goal rate", range=[0, 1])
+    _base_layout(fig, title)
+    fig.update_xaxes(title="Mean xG per shot", range=[axis_min, axis_max], tickformat=".0%")
+    fig.update_yaxes(title="Observed conversion", range=[axis_min, axis_max], tickformat=".0%")
     return fig
 
 
