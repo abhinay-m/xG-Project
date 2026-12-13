@@ -260,19 +260,13 @@ st.markdown(
         .block-container {max-width: 1500px; padding-top: 1.2rem; padding-bottom: 2.8rem;}
         [data-testid="stSidebar"] {background: #101828;}
         [data-testid="stSidebar"] * {color: #F9FAFB;}
-        [data-testid="stSidebar"] [data-baseweb="select"],
-        [data-testid="stSidebar"] [data-baseweb="select"] > div,
-        [data-testid="stSidebar"] [data-baseweb="select"] > div > div,
-        [data-testid="stSidebar"] [data-baseweb="select"] [role="button"] {
-            background-color: #F8FAFC !important;
-            color: #101828 !important;
-            opacity: 1 !important;
+        [data-testid="stSidebar"] [data-baseweb="select"] > div {
+            background-color: #243247 !important;
+            border-color: #667085 !important;
         }
-        [data-testid="stSidebar"] [data-baseweb="select"] span,
-        [data-testid="stSidebar"] [data-baseweb="select"] input,
-        [data-testid="stSidebar"] [data-baseweb="select"] [role="button"] * {
-            color: #101828 !important;
-            -webkit-text-fill-color: #101828 !important;
+        [data-testid="stSidebar"] [data-baseweb="select"] > div * {
+            color: #FFFFFF !important;
+            -webkit-text-fill-color: #FFFFFF !important;
             opacity: 1 !important;
         }
         [data-testid="stSidebar"] .stCaption {color: #D0D5DD !important;}
