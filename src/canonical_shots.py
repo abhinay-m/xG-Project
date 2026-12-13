@@ -34,6 +34,7 @@ FACT_SHOT_COLUMNS = (
     "manager",
     "player_id",
     "player",
+    "preferred_position",
     "assisting_player_id",
     "assisting_player",
     "period",
@@ -58,7 +59,11 @@ FACT_SHOT_COLUMNS = (
 )
 
 
-def to_fact_shots(shots: pd.DataFrame, dim_match: pd.DataFrame) -> pd.DataFrame:
+def to_fact_shots(
+    shots: pd.DataFrame,
+    dim_match: pd.DataFrame,
+    dim_player: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Build the canonical shot fact table for one or more provider files."""
 
     validate_shot_schema(shots)
@@ -122,6 +127,16 @@ def to_fact_shots(shots: pd.DataFrame, dim_match: pd.DataFrame) -> pd.DataFrame:
         "outcome", "xg", "is_goal", "is_own_goal", "is_blocked", "is_penalty",
         "is_shootout", "is_disallowed", "body_part", "play_pattern", "shot_zone",
     ]].copy()
+    result["preferred_position"] = pd.NA
+    if dim_player is not None:
+        required_player_columns = {"player_id", "preferred_position"}
+        missing_player_columns = sorted(required_player_columns.difference(dim_player.columns))
+        if missing_player_columns:
+            raise ValueError(f"dim_player is missing columns: {missing_player_columns}")
+        positions = dim_player[["player_id", "preferred_position"]].drop_duplicates("player_id")
+        result = result.drop(columns=["preferred_position"]).merge(
+            positions, on="player_id", how="left", validate="many_to_one"
+        )
     if result["canonical_shot_id"].duplicated().any():
         raise ValueError("Canonical shot IDs must be unique")
     return result.loc[:, FACT_SHOT_COLUMNS].reset_index(drop=True)

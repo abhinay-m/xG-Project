@@ -10,6 +10,7 @@ import pandas as pd
 
 from src.calibration import calibration_table, finishing_uncertainty, write_calibration_table
 from src.canonical_matches import to_dim_match
+from src.canonical_people import to_dim_player
 from src.canonical_shots import to_fact_shots, write_fact_shots
 from src.context_analysis import manager_performance, premier_league_team_benchmark, write_context_table
 from src.finishing import aggregate_finishing, write_finishing_table
@@ -29,10 +30,11 @@ LABELS = {code: f"20{code[:2]}/{code[2:]}" for code in TARGET_SEASONS}
 def main() -> None:
     raw_matches = pd.read_parquet(RAW / "matches.parquet")
     raw_shots = pd.read_parquet(RAW / "shots.parquet")
+    dim_player = to_dim_player(pd.read_parquet(RAW / "players.parquet"))
     target_matches = raw_matches[raw_matches["comp"].eq("eng") & raw_matches["season"].isin(TARGET_SEASONS)]
     dim_match = to_dim_match(target_matches)
     united_shots = raw_shots[raw_shots["comp"].eq("eng") & raw_shots["season"].isin(TARGET_SEASONS) & raw_shots["team_id"].eq(MANCHESTER_UNITED_TEAM_ID)]
-    fact = to_fact_shots(united_shots, dim_match)
+    fact = to_fact_shots(united_shots, dim_match, dim_player)
     write_fact_shots(fact, PROCESSED / "fact_shots.parquet")
 
     event_columns = ["match_id", "event_id", "event_id_sub", "expanded_minute", "minute", "second", "period", "team_id", "type", "is_goal", "q_GoalDisallowed", "q_OwnGoal"]

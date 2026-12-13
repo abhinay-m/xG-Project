@@ -9,7 +9,7 @@ The Streamlit dashboard in `app.py` is organised into seven modules:
 
 - Overview: headline KPIs, seasonal trends, shot-location profile and outcome mix.
 - Finishing: manager-season residuals, shot quality versus conversion, manager-season calibration,
-  location mix, player xG responsibility and player/zone residual drilldowns.
+  location mix, shooter-position mix, player xG responsibility and player/zone residual drilldowns.
 - Game state: full-team state exposure, exposure-adjusted rates and time bins.
 - Shot profile: xG-scaled pitch map, zones and distance/angle summaries.
 - Players: shooting, finishing and provider-supported direct chance creation.

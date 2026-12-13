@@ -23,6 +23,8 @@ from src.presentation import (
     game_state_rates,
     league_benchmark,
     manager_season_player_mix,
+    manager_season_position_heatmap,
+    manager_season_position_profile,
     manager_season_quality,
     manager_season_residual,
     manager_season_zone_heatmap,
@@ -41,6 +43,12 @@ PROCESSED = ROOT / "data" / "processed"
 DERIVED = ROOT / "data" / "derived"
 TIME_SEGMENTS = ["0-15", "16-30", "31-45", "46-60", "61-75", "76-90", "90+"]
 MIN_MANAGER_MATCHES = 5
+POSITION_GROUPS = {
+    "DL": "LB", "DML": "LB", "DR": "RB", "DMR": "RB",
+    "AML": "LW", "ML": "LW", "AMR": "RW", "MR": "RW",
+    "AMC": "AM", "MC": "CM", "DMC": "DM", "DC": "CB",
+    "FW": "ST", "FWL": "ST", "FWR": "ST",
+}
 
 
 @st.cache_data
@@ -67,6 +75,9 @@ def load_data() -> dict[str, pd.DataFrame]:
         bins=[-1, 15, 30, 45, 60, 75, 90, float("inf")],
         labels=TIME_SEGMENTS,
         ordered=True,
+    )
+    data["shots"]["position_group"] = (
+        data["shots"]["preferred_position"].astype("string").map(POSITION_GROUPS).fillna("Unknown")
     )
     return data
 
@@ -184,6 +195,20 @@ def manager_season_zone_summary(shots: pd.DataFrame) -> pd.DataFrame:
     table["goals_minus_xg"] = table["goals"] - table["xg"]
     table["shot_share"] = table["shots"] / table.groupby(["manager", "season"], observed=True)["shots"].transform("sum")
     table["xg_per_shot"] = table["xg"] / table["shots"]
+    return table
+
+
+def manager_season_position_summary(shots: pd.DataFrame) -> pd.DataFrame:
+    """Summarise shooter position, xG responsibility and outcome by manager-season."""
+
+    table = shots.groupby(["manager", "season", "position_group"], as_index=False, observed=True).agg(
+        shots=("canonical_shot_id", "size"), goals=("is_goal", "sum"), xg=("xg", "sum")
+    )
+    table["goals"] = table["goals"].astype(int)
+    table["goals_minus_xg"] = table["goals"] - table["xg"]
+    table["xg_per_shot"] = table["xg"] / table["shots"]
+    table["xg_share"] = table["xg"] / table.groupby(["manager", "season"], observed=True)["xg"].transform("sum")
+    table["shot_share"] = table["shots"] / table.groupby(["manager", "season"], observed=True)["shots"].transform("sum")
     return table
 
 
@@ -359,6 +384,7 @@ summary = season_summary(filtered)
 manager_season_table = manager_season_summary(filtered)
 manager_season_players = manager_season_player_summary(filtered)
 manager_season_zones = manager_season_zone_summary(filtered)
+manager_season_positions = manager_season_position_summary(filtered)
 top_three_xg = (
     manager_season_players.sort_values("xg", ascending=False)
     .groupby(["manager", "season"], observed=True)
@@ -455,7 +481,11 @@ with tab_finishing:
         st.caption("Each point is one manager-season. The axes are zoomed to the observed range; error bars are 95% Wilson intervals for conversion.")
 
     st.subheader("Where the residual changed")
-    st.plotly_chart(manager_season_zone_heatmap(manager_season_zones), width="stretch", key="finishing_manager_season_zones")
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(manager_season_zone_heatmap(manager_season_zones), width="stretch", key="finishing_manager_season_zones")
+    with right:
+        st.plotly_chart(manager_season_position_heatmap(manager_season_positions), width="stretch", key="finishing_manager_season_positions")
 
     display_manager_season = manager_season_table.copy()
     display_manager_season["manager-season"] = display_manager_season["manager"].astype(str) + " | " + display_manager_season["season"].astype(str)
@@ -485,6 +515,9 @@ with tab_finishing:
     focus_zones = manager_season_zones[
         manager_season_zones["manager"].eq(focus_manager) & manager_season_zones["season"].eq(focus_season)
     ].copy()
+    focus_positions = manager_season_positions[
+        manager_season_positions["manager"].eq(focus_manager) & manager_season_positions["season"].eq(focus_season)
+    ].copy()
     player_contributors = focus_players.assign(abs_residual=lambda frame: frame["goals_minus_xg"].abs()).nlargest(10, "abs_residual")
     zone_contributors = focus_zones.assign(abs_residual=lambda frame: frame["goals_minus_xg"].abs()).nlargest(10, "abs_residual")
     st.subheader(f"Driver drilldown: {focus_key}")
@@ -495,6 +528,21 @@ with tab_finishing:
         st.plotly_chart(
             residual_contributors(player_contributors, label_column="player", title="Player residual contributions"),
             width="stretch", key="finishing_focus_player_residual",
+        )
+    left, right = st.columns(2)
+    with left:
+        st.plotly_chart(manager_season_position_profile(focus_positions), width="stretch", key="finishing_focus_position_profile")
+    with right:
+        st.dataframe(
+            focus_positions[["position_group", "shots", "xg", "goals", "goals_minus_xg", "xg_per_shot", "xg_share", "shot_share"]],
+            column_config={
+                "xg": st.column_config.NumberColumn("xG", format="%.1f"),
+                "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
+                "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
+                "xg_share": st.column_config.NumberColumn("xG share", format="%.1f%%"),
+                "shot_share": st.column_config.NumberColumn("Shot share", format="%.1f%%"),
+            },
+            width="stretch", hide_index=True,
         )
     st.plotly_chart(
         residual_contributors(zone_contributors, label_column="location_zone", title="Location-zone residual contributions"),

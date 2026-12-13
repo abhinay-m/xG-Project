@@ -1,6 +1,7 @@
 import pandas as pd
 
 from src.canonical_matches import to_dim_match
+from src.canonical_people import to_dim_player
 from src.canonical_shots import to_fact_shots
 from src.canonical_shots import write_fact_shots
 from src.tests_fixture import shot_fixture
@@ -42,3 +43,16 @@ def test_fact_shots_writes_parquet(tmp_path) -> None:
     restored = pd.read_parquet(output)
     assert len(restored) == 1
     assert restored.loc[0, "canonical_shot_id"] == "openplay:123:2:0"
+
+
+def test_fact_shots_can_attach_provider_player_position() -> None:
+    players = to_dim_player(
+        pd.DataFrame(
+            {
+                "player_id": [11], "player": ["Example"], "main_position": ["FW"],
+                "first_match": ["2024-01-01"], "last_match": ["2025-01-01"],
+            }
+        )
+    )
+    fact = to_fact_shots(shot_fixture(), to_dim_match(match_fixture()), players)
+    assert fact.loc[0, "preferred_position"] == "FW"

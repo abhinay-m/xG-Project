@@ -153,6 +153,50 @@ def manager_season_zone_heatmap(table: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def manager_season_position_heatmap(table: pd.DataFrame) -> go.Figure:
+    """Heatmap of shooter-position xG share by manager-season."""
+
+    selected = table.copy()
+    selected["manager_season"] = selected["manager"].astype(str) + " | " + selected["season"].astype(str)
+    pivot = selected.pivot_table(index="manager_season", columns="position_group", values="xg_share", aggfunc="sum", fill_value=0)
+    pivot = pivot.loc[selected.drop_duplicates("manager_season")["manager_season"].tolist()]
+    pivot = pivot.reindex(sorted(pivot.columns), axis=1)
+    fig = go.Figure(
+        go.Heatmap(
+            z=pivot.to_numpy() * 100, x=pivot.columns, y=pivot.index,
+            colorscale=[[0, "#F8FAFC"], [0.45, "#F6C6C2"], [1, RED]],
+            colorbar={"title": "xG share %"},
+            hovertemplate="%{y}<br>%{x}<br>xG share: %{z:.1f}%<extra></extra>",
+        )
+    )
+    _base_layout(fig, "Who took the xG? by manager-season", height=max(430, len(pivot) * 30))
+    fig.update_xaxes(title=None, tickangle=-35)
+    fig.update_yaxes(title=None, autorange="reversed")
+    return fig
+
+
+def manager_season_position_profile(table: pd.DataFrame) -> go.Figure:
+    """Selected manager-season position profile: xG share with outcome context."""
+
+    selected = table.sort_values("xg", ascending=True)
+    fig = go.Figure(
+        go.Bar(
+            x=selected["xg_share"] * 100, y=selected["position_group"], orientation="h",
+            marker_color=[TEAL if value >= 0 else RED for value in selected["goals_minus_xg"]],
+            customdata=selected[["shots", "xg", "goals", "goals_minus_xg", "xg_per_shot"]].to_numpy(),
+            hovertemplate=(
+                "%{y}<br>xG share: %{x:.1f}%<br>Shots: %{customdata[0]:.0f}"
+                "<br>xG: %{customdata[1]:.1f}<br>Goals: %{customdata[2]:.0f}"
+                "<br>Goals - xG: %{customdata[3]:+.1f}<br>xG / shot: %{customdata[4]:.3f}<extra></extra>"
+            ),
+        )
+    )
+    _base_layout(fig, "Shooter-position profile (selected manager-season)", height=max(340, len(selected) * 36))
+    fig.update_xaxes(title="Share of manager-season xG", ticksuffix="%")
+    fig.update_yaxes(title=None)
+    return fig
+
+
 def manager_season_player_mix(table: pd.DataFrame) -> go.Figure:
     """Selected manager-season player xG share with residual encoded by colour."""
 
