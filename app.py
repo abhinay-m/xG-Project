@@ -260,11 +260,20 @@ st.markdown(
         .block-container {max-width: 1500px; padding-top: 1.2rem; padding-bottom: 2.8rem;}
         [data-testid="stSidebar"] {background: #101828;}
         [data-testid="stSidebar"] * {color: #F9FAFB;}
-        [data-testid="stSidebar"] [data-baseweb="select"] *,
-        [data-testid="stSidebar"] [data-baseweb="select"] input,
+        [data-testid="stSidebar"] [data-baseweb="select"],
+        [data-testid="stSidebar"] [data-baseweb="select"] > div,
+        [data-testid="stSidebar"] [data-baseweb="select"] > div > div,
         [data-testid="stSidebar"] [data-baseweb="select"] [role="button"] {
+            background-color: #F8FAFC !important;
+            color: #101828 !important;
+            opacity: 1 !important;
+        }
+        [data-testid="stSidebar"] [data-baseweb="select"] span,
+        [data-testid="stSidebar"] [data-baseweb="select"] input,
+        [data-testid="stSidebar"] [data-baseweb="select"] [role="button"] * {
             color: #101828 !important;
             -webkit-text-fill-color: #101828 !important;
+            opacity: 1 !important;
         }
         [data-testid="stSidebar"] .stCaption {color: #D0D5DD !important;}
         .hero {background: linear-gradient(118deg, #101828 0%, #202f4a 66%, #DA291C 160%); border-radius: 18px;
