@@ -353,9 +353,9 @@ with tab_finishing:
             "xg": st.column_config.NumberColumn("xG", format="%.1f"),
             "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
             "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
-            "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%"),
-            "ci_low": st.column_config.NumberColumn("Conversion CI low", format="%.1%%"),
-            "ci_high": st.column_config.NumberColumn("Conversion CI high", format="%.1%%"),
+            "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%"),
+            "ci_low": st.column_config.NumberColumn("Conversion CI low", format="%.1f%%"),
+            "ci_high": st.column_config.NumberColumn("Conversion CI high", format="%.1f%%"),
         },
         width="stretch",
         hide_index=True,
@@ -419,7 +419,7 @@ with tab_spatial:
     location_display["conversion"] = location_display["goals"] / location_display["shots"]
     st.dataframe(
         location_display,
-        column_config={"xg": st.column_config.NumberColumn("xG", format="%.1f"), "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%")},
+        column_config={"xg": st.column_config.NumberColumn("xG", format="%.1f"), "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%")},
         hide_index=True,
         width="stretch",
     )
@@ -440,7 +440,7 @@ with tab_players:
             "xg": st.column_config.NumberColumn("xG", format="%.1f"),
             "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
             "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
-            "conversion": st.column_config.NumberColumn("Conversion", format="%.1%%"),
+            "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%"),
         },
         hide_index=True,
         width="stretch",
