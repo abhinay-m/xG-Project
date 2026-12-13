@@ -70,6 +70,9 @@ def load_data() -> dict[str, pd.DataFrame]:
     data["shots"] = data["shots"].merge(
         data["location"][location_columns], on="canonical_shot_id", how="left", validate="one_to_one"
     )
+    # Do not retain the provider's broad categorical dictionary: its category
+    # order contains unused historical labels and is not a temporal sort key.
+    data["shots"]["season"] = data["shots"]["season"].astype(str)
     data["shots"]["time_segment"] = pd.cut(
         data["shots"]["minute"].fillna(0),
         bins=[-1, 15, 30, 45, 60, 75, 90, float("inf")],
