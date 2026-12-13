@@ -506,7 +506,7 @@ with tab_finishing:
         column_config={
             "xg": st.column_config.NumberColumn("xG", format="%.1f"),
             "goals_minus_xg": st.column_config.NumberColumn("Goals - xG", format="%+.1f"),
-            "goals_xg_ratio_minus_one": st.column_config.NumberColumn("Goals / xG - 1", format="%+.1%%"),
+            "goals_xg_ratio_minus_one": st.column_config.NumberColumn("Goals / xG - 1", format="percent"),
             "xg_per_shot": st.column_config.NumberColumn("xG / shot", format="%.3f"),
             "conversion": st.column_config.NumberColumn("Conversion", format="%.1f%%"),
             "mean_distance_m": st.column_config.NumberColumn("Mean distance (m)", format="%.1f"),
